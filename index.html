@@ -132,6 +132,87 @@
       transform: scale(0.96);
     }
 
+    /* Live Status Pill (top-left, shown only when Live Sync is active) */
+    .live-pill {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(42, 8, 14, 0.72);
+      border: 1px solid rgba(247, 201, 72, 0.45);
+      backdrop-filter: blur(8px);
+      color: var(--gold-light);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    .live-pill.visible {
+      display: inline-flex;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff3b4e;
+      box-shadow: 0 0 10px #ff3b4e;
+      animation: liveBlink 1.3s ease-in-out infinite;
+    }
+
+    @keyframes liveBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    /* Compact Live Results Bar (shown at bottom when Live Sync is active & has results) */
+    .live-results-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: min(92vw, 720px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(35, 6, 12, 0.82);
+      border: 1px solid rgba(247, 201, 72, 0.45);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      font-size: 13px;
+      color: var(--gold-light);
+    }
+
+    .live-results-bar.visible {
+      display: flex;
+    }
+
+    .live-chip {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(23, 130, 70, 0.55);
+      border: 1px solid rgba(247, 201, 72, 0.55);
+      color: #fffdf2;
+      font-weight: 800;
+      font-size: 12px;
+    }
+
+    .live-chip.latest {
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: #2e1600;
+      box-shadow: 0 0 12px rgba(247, 201, 72, 0.55);
+    }
+
     /* Hidden YouTube Audio Frame */
     #ytAudioHost {
       position: fixed;
@@ -1084,6 +1165,15 @@
     <img src="fly_broom.png?v=5" class="flyer flyer-broom" alt="" draggable="false" />
   </div>
 
+  <!-- Live Status Indicator (only shown when Live Sync is enabled) -->
+  <div class="live-pill" id="livePill">
+    <span class="live-dot"></span>
+    <span id="livePillText">LIVE</span>
+  </div>
+
+  <!-- Live Results Strip for Late Joiners -->
+  <div class="live-results-bar" id="liveResultsBar"></div>
+
   <!-- Top Controls -->
   <div class="top-bar">
     <button class="icon-btn" id="musicBtn" title="Bật / Tắt nhạc nền: Mistletoe - Justin Bieber" aria-label="Nhạc nền">🎵</button>
@@ -1245,6 +1335,23 @@
       </span>
     </div>
 
+    <div class="field-group" style="padding-top: 8px; border-top: 1px solid rgba(247, 201, 72, 0.22);">
+      <label for="firebaseUrlInput">🔴 Đồng bộ LIVE giữa nhiều người (Firebase)</label>
+      <input
+        type="text"
+        id="firebaseUrlInput"
+        placeholder="https://ten-du-an-default-rtdb.firebaseio.com"
+        style="width:100%;border-radius:12px;border:1px solid rgba(245,197,66,0.35);background:rgba(3,14,20,0.75);color:#fff;font-family:inherit;font-size:13px;padding:9px 12px;outline:none;"
+      />
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-small" id="copyViewerLinkBtn">📋 Copy link người xem</button>
+        <button type="button" class="btn-small" id="copyHostLinkBtn">👑 Copy link người quay</button>
+      </div>
+      <span class="field-hint">
+        Dán link Firebase Realtime Database (miễn phí) để mọi người mở web đều thấy vòng quay chạy trực tiếp và người vào sau vẫn thấy đủ kết quả.
+      </span>
+    </div>
+
     <div class="drawer-actions">
       <button class="btn-primary" id="saveSettingsBtn">💾 Lưu Danh Sách Số</button>
       <button class="btn-danger" id="resetAllBtn">🔄 Xóa Lịch Sử & Khôi Phục Tất Cả Số</button>
@@ -1253,9 +1360,36 @@
 
   <script>
     /* ============================================================
-       STATE & STORAGE
+       STATE, STORAGE & LIVE REAL-TIME SYNC (Firebase RTDB SSE)
     ============================================================ */
+    // Dán URL Firebase Realtime Database của bạn vào đây để mọi người mở link đều tự động vào chế độ LIVE:
+    const DEFAULT_FIREBASE_URL = 'https://noel-52521-default-rtdb.asia-southeast1.firebasedatabase.app';
+
     const STORAGE_KEY = 'noel_wheel_state_v2';
+    const LIVE_URL_KEY = 'noel_wheel_firebase_url_v1';
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const isHostParam = urlParams.get('host') === '1' || urlParams.get('host') === 'true';
+
+    function getLiveDbUrl() {
+      const fromParam = urlParams.get('db');
+      const raw = (fromParam || DEFAULT_FIREBASE_URL || localStorage.getItem(LIVE_URL_KEY) || '').trim();
+      return raw.replace(/\/+$/, '');
+    }
+
+    function isLiveMode() {
+      return Boolean(getLiveDbUrl());
+    }
+
+    function canControlWheel() {
+      // Standalone mode (no Firebase URL): anyone can spin
+      if (!isLiveMode()) return true;
+      // Live mode: only Host (?host=1) can spin & edit settings
+      return isHostParam;
+    }
+
+    let liveEventSource = null;
+    let lastHandledSpinId = null;
 
     function buildDefaultNumbers(from = 1, to = 30) {
       const list = [];
@@ -1434,6 +1568,12 @@
     const closeModalBtn = document.getElementById('closeModalBtn');
 
     const openSettingsBtn = document.getElementById('openSettingsBtn');
+    const livePill = document.getElementById('livePill');
+    const livePillText = document.getElementById('livePillText');
+    const liveResultsBar = document.getElementById('liveResultsBar');
+    const firebaseUrlInput = document.getElementById('firebaseUrlInput');
+    const copyViewerLinkBtn = document.getElementById('copyViewerLinkBtn');
+    const copyHostLinkBtn = document.getElementById('copyHostLinkBtn');
     const musicBtn = document.getElementById('musicBtn');
     const bgMusicAudio = document.getElementById('bgMusicAudio');
     const ytAudioHost = document.getElementById('ytAudioHost');
@@ -1544,17 +1684,182 @@
     /* ============================================================
        UI RENDERING
     ============================================================ */
+    function renderLiveUI() {
+      const live = isLiveMode();
+      const host = canControlWheel();
+
+      livePill.classList.toggle('visible', live);
+      if (live) {
+        livePillText.textContent = host ? 'LIVE • Chủ phòng' : 'LIVE • Đang xem';
+        openSettingsBtn.style.display = host ? 'inline-flex' : 'none';
+      } else {
+        openSettingsBtn.style.display = 'inline-flex';
+      }
+
+      // Show compact results strip for viewers & late joiners when Live mode has drawn numbers
+      if (live && state.drawnNumbers.length > 0) {
+        liveResultsBar.classList.add('visible');
+        const chipsHtml = state.drawnNumbers.map((n, idx) => {
+          const isLatest = idx === state.drawnNumbers.length - 1;
+          return `<span class="live-chip${isLatest ? ' latest' : ''}">${n}</span>`;
+        }).join('');
+        liveResultsBar.innerHTML = `<span>🎄 Đã quay:</span>${chipsHtml}`;
+      } else {
+        liveResultsBar.classList.remove('visible');
+        liveResultsBar.innerHTML = '';
+      }
+    }
+
     function renderUI() {
       const remaining = getRemainingNumbers();
+      const host = canControlWheel();
 
       if (!isSpinning) {
         const outOfNumbers = remaining.length === 0;
-        centerSpinBtn.disabled = outOfNumbers;
+        centerSpinBtn.disabled = outOfNumbers || !host;
         const hubLabelEl = document.getElementById('hubLabel');
-        if (hubLabelEl) hubLabelEl.textContent = outOfNumbers ? 'HẾT SỐ' : 'QUAY';
+        if (hubLabelEl) {
+          if (!host) {
+            hubLabelEl.textContent = 'LIVE';
+          } else {
+            hubLabelEl.textContent = outOfNumbers ? 'HẾT SỐ' : 'QUAY';
+          }
+        }
       }
 
       renderWheelNumbers();
+      renderLiveUI();
+    }
+
+    /* ============================================================
+       FIREBASE REAL-TIME LIVE SYNC
+    ============================================================ */
+    async function pushLiveState(currentSpin = null) {
+      if (!isLiveMode() || !canControlWheel()) return;
+      const endpoint = `${getLiveDbUrl()}/noel_wheel.json`;
+      const payload = {
+        allNumbers: state.allNumbers,
+        drawnNumbers: state.drawnNumbers,
+        noRepeat: state.noRepeat,
+        sequential: state.sequential,
+        currentRotation: state.currentRotation,
+        currentSpin,
+        updatedAt: Date.now()
+      };
+      try {
+        await fetch(endpoint, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        console.warn('Live sync push failed:', err);
+      }
+    }
+
+    function applyRemoteState(data, isInitialLoad = false) {
+      if (!data || typeof data !== 'object') return;
+
+      if (Array.isArray(data.allNumbers) && data.allNumbers.length > 0) {
+        state.allNumbers = data.allNumbers;
+      }
+      state.drawnNumbers = Array.isArray(data.drawnNumbers) ? data.drawnNumbers : [];
+      if (typeof data.noRepeat === 'boolean') state.noRepeat = data.noRepeat;
+      if (typeof data.sequential === 'boolean') state.sequential = data.sequential;
+
+      const spin = data.currentSpin;
+      const isFreshSpin =
+        spin &&
+        spin.id &&
+        spin.id !== lastHandledSpinId &&
+        typeof spin.startedAt === 'number' &&
+        (Date.now() - spin.startedAt) < (spin.duration || 5600) + 1500;
+
+      if (isFreshSpin && !canControlWheel()) {
+        // Live Viewer watches the exact spin in real-time!
+        lastHandledSpinId = spin.id;
+        // Temporarily keep the spinning number visible on the wheel until it lands
+        const priorDrawn = state.drawnNumbers.slice(0, -1);
+        const finalDrawn = [...state.drawnNumbers];
+        state.drawnNumbers = priorDrawn;
+        renderUI();
+
+        const elapsedAlready = Math.max(0, Date.now() - spin.startedAt);
+        const remainingDuration = Math.max(800, (spin.duration || 5600) - elapsedAlready);
+        runSpinAnimation({
+          startRotation: spin.startRotation,
+          targetRotation: spin.targetRotation,
+          duration: remainingDuration,
+          chosenIndex: spin.index,
+          chosenValue: spin.value,
+          onComplete: () => {
+            state.drawnNumbers = finalDrawn;
+            state.currentRotation = ((spin.targetRotation % 360) + 360) % 360;
+            lastWinnerIndex = spin.index;
+            renderUI();
+            showCongratsModal(spin.value);
+          }
+        });
+        return;
+      }
+
+      if (spin && spin.id) {
+        lastHandledSpinId = spin.id;
+      }
+
+      if (!isSpinning) {
+        if (typeof data.currentRotation === 'number') {
+          state.currentRotation = data.currentRotation;
+          wheelSpinner.style.transform = `rotate(${state.currentRotation}deg)`;
+        }
+        lastWinnerIndex = -1;
+        renderUI();
+      }
+    }
+
+    function connectLiveSync() {
+      if (liveEventSource) {
+        liveEventSource.close();
+        liveEventSource = null;
+      }
+      if (!isLiveMode()) {
+        renderUI();
+        return;
+      }
+
+      const endpoint = `${getLiveDbUrl()}/noel_wheel.json`;
+
+      // Initial fetch (so late joiners immediately see the latest state)
+      fetch(endpoint)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data) {
+            applyRemoteState(data, true);
+          } else if (canControlWheel()) {
+            // Seed empty Firebase room with Host's initial state
+            pushLiveState(null);
+          }
+        })
+        .catch(err => console.warn('Live initial fetch failed:', err));
+
+      // Real-time Server-Sent Events stream from Firebase RTDB
+      try {
+        liveEventSource = new EventSource(endpoint);
+        liveEventSource.addEventListener('put', (e) => {
+          try {
+            const parsed = JSON.parse(e.data);
+            if (parsed && parsed.path === '/' && parsed.data) {
+              applyRemoteState(parsed.data, false);
+            }
+          } catch (err) {
+            console.warn('Live SSE parse error:', err);
+          }
+        });
+      } catch (err) {
+        console.warn('EventSource unavailable:', err);
+      }
+
+      renderUI();
     }
 
     /* ============================================================
@@ -1574,14 +1879,7 @@
       return remaining[idx];
     }
 
-    function startSpin() {
-      if (isSpinning) return;
-      const chosen = pickNextEntry();
-      if (chosen === null) {
-        alert('Tất cả các con số trong danh sách đã được quay! Hãy bấm "Làm mới lượt" hoặc thêm số mới trong Cài đặt.');
-        return;
-      }
-
+    function runSpinAnimation({ startRotation, targetRotation, duration, chosenIndex, chosenValue, onComplete }) {
       closeCongratsModal();
       lastWinnerIndex = -1;
       renderWheelNumbers();
@@ -1590,21 +1888,8 @@
       wheelArea.classList.add('spinning');
       centerSpinBtn.disabled = true;
 
-      const count = state.allNumbers.length;
+      const count = Math.max(1, state.allNumbers.length);
       const sliceDeg = 360 / count;
-      const itemAngle = chosen.index * sliceDeg;
-      const startRotation = state.currentRotation;
-
-      // Align chosen number directly under the top pointer (12 o'clock = 0 deg)
-      const desiredMod = (360 - (itemAngle % 360)) % 360;
-      const currentMod = ((startRotation % 360) + 360) % 360;
-      let delta = desiredMod - currentMod;
-      if (delta <= 0) delta += 360;
-
-      const extraTurns = 6 + Math.floor(Math.random() * 3); // 6 to 8 full turns
-      const targetRotation = startRotation + extraTurns * 360 + delta;
-
-      const duration = 5600; // ms
       const startTime = performance.now();
       let lastTickSegment = Math.floor((startRotation + sliceDeg / 2) / sliceDeg);
 
@@ -1628,20 +1913,84 @@
         if (progress < 1) {
           requestAnimationFrame(frame);
         } else {
-          state.currentRotation = ((targetRotation % 360) + 360) % 360;
-          wheelSpinner.style.transform = `rotate(${state.currentRotation}deg)`;
-          state.drawnNumbers.push(chosen.value);
-          lastWinnerIndex = chosen.index;
-          saveState();
-
+          wheelSpinner.style.transform = `rotate(${((targetRotation % 360) + 360) % 360}deg)`;
           isSpinning = false;
           wheelArea.classList.remove('spinning');
-          renderUI();
-          showCongratsModal(chosen.value);
+          if (onComplete) onComplete();
         }
       }
 
       requestAnimationFrame(frame);
+    }
+
+    function startSpin() {
+      if (isSpinning || !canControlWheel()) return;
+      const chosen = pickNextEntry();
+      if (chosen === null) {
+        alert('Tất cả các con số trong danh sách đã được quay! Hãy vào Cài đặt để làm mới lượt hoặc thêm số mới.');
+        return;
+      }
+
+      const count = state.allNumbers.length;
+      const sliceDeg = 360 / count;
+      const itemAngle = chosen.index * sliceDeg;
+      const startRotation = state.currentRotation;
+
+      // Align chosen number directly under the top pointer (12 o'clock = 0 deg)
+      const desiredMod = (360 - (itemAngle % 360)) % 360;
+      const currentMod = ((startRotation % 360) + 360) % 360;
+      let delta = desiredMod - currentMod;
+      if (delta <= 0) delta += 360;
+
+      const extraTurns = 6 + Math.floor(Math.random() * 3); // 6 to 8 full turns
+      const targetRotation = startRotation + extraTurns * 360 + delta;
+      const duration = 5600; // ms
+      const finalRotation = ((targetRotation % 360) + 360) % 360;
+
+      // Broadcast live spin immediately so all connected Viewers watch the spin in real-time!
+      if (isLiveMode()) {
+        const spinId = `spin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        lastHandledSpinId = spinId;
+        const nextDrawn = [...state.drawnNumbers, chosen.value];
+        const livePayload = {
+          allNumbers: state.allNumbers,
+          drawnNumbers: nextDrawn,
+          noRepeat: state.noRepeat,
+          sequential: state.sequential,
+          currentRotation: finalRotation,
+          currentSpin: {
+            id: spinId,
+            index: chosen.index,
+            value: chosen.value,
+            startRotation,
+            targetRotation,
+            duration,
+            startedAt: Date.now()
+          },
+          updatedAt: Date.now()
+        };
+        fetch(`${getLiveDbUrl()}/noel_wheel.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(livePayload)
+        }).catch(err => console.warn('Live spin broadcast failed:', err));
+      }
+
+      runSpinAnimation({
+        startRotation,
+        targetRotation,
+        duration,
+        chosenIndex: chosen.index,
+        chosenValue: chosen.value,
+        onComplete: () => {
+          state.currentRotation = finalRotation;
+          state.drawnNumbers.push(chosen.value);
+          lastWinnerIndex = chosen.index;
+          saveState();
+          renderUI();
+          showCongratsModal(chosen.value);
+        }
+      });
     }
 
     /* ============================================================
@@ -1656,7 +2005,7 @@
       winnerNumberEl.style.animation = '';
 
       const remaining = getRemainingNumbers();
-      spinAgainBtn.style.display = remaining.length > 0 ? 'inline-block' : 'none';
+      spinAgainBtn.style.display = (canControlWheel() && remaining.length > 0) ? 'inline-block' : 'none';
 
       congratsModal.classList.add('open');
       playWinFanfare();
@@ -1678,6 +2027,7 @@
       numbersTextarea.value = state.allNumbers.join('\n');
       noRepeatToggle.checked = state.noRepeat;
       sequentialToggle.checked = state.sequential;
+      firebaseUrlInput.value = getLiveDbUrl();
       drawerBackdrop.classList.add('open');
       settingsDrawer.classList.add('open');
     }
@@ -1719,9 +2069,47 @@
       state.sequential = sequentialToggle.checked;
       // Keep only drawn numbers that still exist in the new list
       state.drawnNumbers = state.drawnNumbers.filter(n => parsed.includes(n));
+
+      const fbUrl = firebaseUrlInput.value.trim().replace(/\/+$/, '');
+      if (fbUrl) {
+        localStorage.setItem(LIVE_URL_KEY, fbUrl);
+      } else {
+        localStorage.removeItem(LIVE_URL_KEY);
+      }
+
       saveState();
       renderUI();
+      if (isLiveMode()) {
+        pushLiveState(null);
+        connectLiveSync();
+      }
       closeSettings();
+    });
+
+    function buildShareUrl(asHost) {
+      const base = window.location.origin + window.location.pathname;
+      const params = new URLSearchParams();
+      const db = firebaseUrlInput.value.trim().replace(/\/+$/, '') || getLiveDbUrl();
+      if (db && db !== DEFAULT_FIREBASE_URL) params.set('db', db);
+      if (asHost) params.set('host', '1');
+      const qs = params.toString();
+      return qs ? `${base}?${qs}` : base;
+    }
+
+    copyViewerLinkBtn.addEventListener('click', () => {
+      const link = buildShareUrl(false);
+      navigator.clipboard?.writeText(link).then(
+        () => alert('Đã copy link cho NGƯỜI XEM LIVE:\n' + link),
+        () => prompt('Copy link cho người xem:', link)
+      );
+    });
+
+    copyHostLinkBtn.addEventListener('click', () => {
+      const link = buildShareUrl(true);
+      navigator.clipboard?.writeText(link).then(
+        () => alert('Đã copy link cho NGƯỜI QUAY (CHỦ PHÒNG):\n' + link),
+        () => prompt('Copy link cho người quay:', link)
+      );
     });
 
     function resetDrawnHistory() {
@@ -1729,6 +2117,7 @@
       lastWinnerIndex = -1;
       saveState();
       renderUI();
+      pushLiveState(null);
     }
 
     resetAllBtn.addEventListener('click', () => {
@@ -1995,6 +2384,7 @@
     wheelSpinner.style.transform = `rotate(${state.currentRotation}deg)`;
     renderUI();
     updateMusicUI();
+    connectLiveSync();
 
     window.addEventListener('resize', resizeCanvases);
   </script>
