@@ -1759,6 +1759,8 @@
 
     function applyRemoteState(data, isInitialLoad = false) {
       if (!data || typeof data !== 'object') return;
+      // Ignore Host's own echoed Firebase SSE update while Host is mid-spin
+      if (canControlWheel() && isSpinning) return;
 
       if (Array.isArray(data.allNumbers) && data.allNumbers.length > 0) {
         state.allNumbers = data.allNumbers;
@@ -1948,12 +1950,12 @@
       const targetRotation = startRotation + extraTurns * 360 + delta;
       const duration = 5600; // ms
       const finalRotation = ((targetRotation % 360) + 360) % 360;
+      const nextDrawn = [...state.drawnNumbers, chosen.value];
 
       // Broadcast live spin immediately so all connected Viewers watch the spin in real-time!
       if (isLiveMode()) {
         const spinId = `spin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         lastHandledSpinId = spinId;
-        const nextDrawn = [...state.drawnNumbers, chosen.value];
         const livePayload = {
           allNumbers: state.allNumbers,
           drawnNumbers: nextDrawn,
@@ -1986,7 +1988,7 @@
         chosenValue: chosen.value,
         onComplete: () => {
           state.currentRotation = finalRotation;
-          state.drawnNumbers.push(chosen.value);
+          state.drawnNumbers = nextDrawn;
           lastWinnerIndex = chosen.index;
           saveState();
           renderUI();
