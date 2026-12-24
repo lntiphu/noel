@@ -1808,10 +1808,12 @@
       }
 
       if (!isSpinning) {
-        if (typeof data.currentRotation === 'number') {
+        if (state.drawnNumbers.length === 0) {
+          state.currentRotation = 0;
+        } else if (typeof data.currentRotation === 'number') {
           state.currentRotation = data.currentRotation;
-          wheelSpinner.style.transform = `rotate(${state.currentRotation}deg)`;
         }
+        wheelSpinner.style.transform = `rotate(${state.currentRotation}deg)`;
         lastWinnerIndex = -1;
         renderUI();
       }
@@ -2114,7 +2116,9 @@
 
     function resetDrawnHistory() {
       state.drawnNumbers = [];
+      state.currentRotation = 0;
       lastWinnerIndex = -1;
+      wheelSpinner.style.transform = 'rotate(0deg)';
       saveState();
       renderUI();
       pushLiveState(null);
@@ -2377,6 +2381,9 @@
        BOOTSTRAP
     ============================================================ */
     loadState();
+    if (state.drawnNumbers.length === 0) {
+      state.currentRotation = 0;
+    }
     buildLightsRing();
     resizeCanvases();
     initSnow();
