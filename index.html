@@ -320,6 +320,45 @@
       }
     }
 
+    /* Santa Sleigh with Reindeer: faces LEFT originally -> flies Right->Left mid-sky, then flips & flies Left->Right upper-sky */
+    .flyer-sleigh {
+      width: clamp(125px, 13vw, 180px);
+      animation: flySleigh 25s linear -9s infinite;
+    }
+
+    @keyframes flySleigh {
+      0% {
+        transform: translate3d(110vw, 42vh, 0) rotate(-3deg) scaleX(1);
+      }
+      12% {
+        transform: translate3d(78vw, 34vh, 0) rotate(4deg) scaleX(1);
+      }
+      25% {
+        transform: translate3d(44vw, 46vh, 0) rotate(-4deg) scaleX(1);
+      }
+      37% {
+        transform: translate3d(10vw, 36vh, 0) rotate(3deg) scaleX(1);
+      }
+      49% {
+        transform: translate3d(-24vw, 43vh, 0) rotate(-3deg) scaleX(1);
+      }
+      50% {
+        transform: translate3d(-24vw, 24vh, 0) rotate(3deg) scaleX(-1);
+      }
+      63% {
+        transform: translate3d(14vw, 17vh, 0) rotate(-4deg) scaleX(-1);
+      }
+      76% {
+        transform: translate3d(50vw, 27vh, 0) rotate(4deg) scaleX(-1);
+      }
+      89% {
+        transform: translate3d(84vw, 19vh, 0) rotate(-3deg) scaleX(-1);
+      }
+      100% {
+        transform: translate3d(114vw, 25vh, 0) rotate(3deg) scaleX(-1);
+      }
+    }
+
     .badge-count {
       background: linear-gradient(135deg, var(--gold), var(--gold-dark));
       color: #241500;
@@ -479,6 +518,43 @@
       display: block;
       filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.65));
       pointer-events: none;
+    }
+
+    /* Animated Clockwork Gears inside the Dial */
+    .gears-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .gear-spin-cw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: gearRotateCW var(--gear-dur, 12s) linear infinite;
+    }
+
+    .gear-spin-ccw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: gearRotateCCW var(--gear-dur, 12s) linear infinite;
+    }
+
+    .wheel-area.spinning .gear-spin-cw,
+    .wheel-area.spinning .gear-spin-ccw {
+      animation-duration: var(--gear-fast, 2.4s);
+    }
+
+    @keyframes gearRotateCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes gearRotateCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
     }
 
     /* Animated Bobbleheads on the Wheel */
@@ -1163,6 +1239,7 @@
   <div class="flying-sky" aria-hidden="true">
     <img src="fly_reindeer.png?v=5" class="flyer flyer-reindeer" alt="" draggable="false" />
     <img src="fly_broom.png?v=5" class="flyer flyer-broom" alt="" draggable="false" />
+    <img src="fly_sleigh.png" class="flyer flyer-sleigh" alt="" draggable="false" />
   </div>
 
   <!-- Live Status Indicator (only shown when Live Sync is enabled) -->
@@ -1241,9 +1318,10 @@
         <circle cx="30.8" cy="9.8" r="1.1" fill="rgba(255,255,255,0.75)" />
       </svg>
 
-      <!-- Rotating Wheel Image + Bobbleheads + Numbers Overlay -->
+      <!-- Rotating Wheel Image + Animated Gears + Bobbleheads + Numbers Overlay -->
       <div class="wheel-spinner" id="wheelSpinner">
-        <img src="wheel_base.png" alt="Vòng xoay quà tặng Noel" class="wheel-img" draggable="false" />
+        <img src="wheel_base.png?v=2" alt="Vòng xoay quà tặng Noel" class="wheel-img" draggable="false" />
+        <svg class="gears-svg" id="gearsSvg" viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
         <div class="bobble-layer" aria-hidden="true">
           <img src="heads/head_1.png" class="bobble-head" alt="" style="left:9.63%;top:8.889%;width:13.148%;height:15.185%;transform-origin:56.34% 91.46%;--bob-dur:1.35s;--bob-delay:-0.1s;" draggable="false" />
           <img src="heads/head_2.png" class="bobble-head" alt="" style="left:56.852%;top:6.111%;width:11.111%;height:8.889%;transform-origin:46.67% 85.42%;--bob-dur:1.5s;--bob-delay:-0.6s;" draggable="false" />
@@ -1657,6 +1735,133 @@
         osc.start(start);
         osc.stop(start + 1.15);
       });
+    }
+
+    /* ============================================================
+       ANIMATED CLOCKWORK GEARS (Inside the Golden Clock Dial)
+    ============================================================ */
+    function buildClockworkGears() {
+      const svg = document.getElementById('gearsSvg');
+      if (!svg) return;
+      const ns = 'http://www.w3.org/2000/svg';
+
+      const defs = document.createElementNS(ns, 'defs');
+      defs.innerHTML = `
+        <clipPath id="innerDialClip">
+          <circle cx="540" cy="540" r="280" />
+        </clipPath>
+        <radialGradient id="gearGold" cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stop-color="#FFF2A6" />
+          <stop offset="50%" stop-color="#E8B030" />
+          <stop offset="100%" stop-color="#A66A0C" />
+        </radialGradient>
+        <radialGradient id="gearCopper" cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stop-color="#F7AE59" />
+          <stop offset="55%" stop-color="#C96A1E" />
+          <stop offset="100%" stop-color="#7D3608" />
+        </radialGradient>
+        <radialGradient id="gearBronze" cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stop-color="#BA7A36" />
+          <stop offset="55%" stop-color="#7E4514" />
+          <stop offset="100%" stop-color="#4A2406" />
+        </radialGradient>
+        <filter id="gearShadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2b1200" flood-opacity="0.6" />
+        </filter>
+      `;
+      svg.appendChild(defs);
+
+      const container = document.createElementNS(ns, 'g');
+      container.setAttribute('clip-path', 'url(#innerDialClip)');
+
+      function makeGearPath(outerR, innerR, teeth) {
+        const step = (Math.PI * 2) / teeth;
+        let d = '';
+        for (let i = 0; i < teeth; i++) {
+          const a0 = i * step;
+          const a1 = a0 + step * 0.22;
+          const a2 = a0 + step * 0.34;
+          const a3 = a0 + step * 0.64;
+          const a4 = a0 + step * 0.76;
+          const pts = [
+            [innerR * Math.cos(a0), innerR * Math.sin(a0)],
+            [innerR * Math.cos(a1), innerR * Math.sin(a1)],
+            [outerR * Math.cos(a2), outerR * Math.sin(a2)],
+            [outerR * Math.cos(a3), outerR * Math.sin(a3)],
+            [innerR * Math.cos(a4), innerR * Math.sin(a4)],
+          ];
+          d += (i === 0 ? `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)} ` : `L ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)} `);
+          for (let k = 1; k < pts.length; k++) {
+            d += `L ${pts[k][0].toFixed(1)} ${pts[k][1].toFixed(1)} `;
+          }
+        }
+        return d + 'Z';
+      }
+
+      // 5 interlocking vintage clockwork gears placed cleanly in the open dial spaces
+      const gears = [
+        { cx: 478, cy: 348, outerR: 54, innerR: 42, holeR: 13, spokes: 4, teeth: 12, fill: 'url(#gearCopper)', stroke: '#FFE299', dir: 'cw',  dur: '11s', fast: '2.0s' },
+        { cx: 342, cy: 612, outerR: 52, innerR: 41, holeR: 12, spokes: 4, teeth: 12, fill: 'url(#gearGold)',   stroke: '#FFF4B8', dir: 'ccw', dur: '10s', fast: '1.9s' },
+        { cx: 404, cy: 682, outerR: 75, innerR: 61, holeR: 17, spokes: 5, teeth: 15, fill: 'url(#gearCopper)', stroke: '#FFD480', dir: 'cw',  dur: '14s', fast: '2.5s' },
+        { cx: 558, cy: 760, outerR: 86, innerR: 71, holeR: 20, spokes: 4, teeth: 16, fill: 'url(#gearGold)',   stroke: '#FFF4B8', dir: 'ccw', dur: '16s', fast: '2.9s' },
+        { cx: 714, cy: 600, outerR: 58, innerR: 46, holeR: 14, spokes: 5, teeth: 13, fill: 'url(#gearBronze)', stroke: '#D99B4E', dir: 'cw',  dur: '12s', fast: '2.2s' },
+      ];
+
+      gears.forEach((g) => {
+        const posGroup = document.createElementNS(ns, 'g');
+        posGroup.setAttribute('transform', `translate(${g.cx}, ${g.cy})`);
+        posGroup.setAttribute('filter', 'url(#gearShadow)');
+
+        const spinGroup = document.createElementNS(ns, 'g');
+        spinGroup.setAttribute('class', g.dir === 'cw' ? 'gear-spin-cw' : 'gear-spin-ccw');
+        spinGroup.style.setProperty('--gear-dur', g.dur);
+        spinGroup.style.setProperty('--gear-fast', g.fast);
+
+        // Outer toothed wheel with hollowed center using evenodd fill-rule
+        const rimInner = g.innerR * 0.72;
+        let pathD = makeGearPath(g.outerR, g.innerR, g.teeth);
+        // Cut out spoke windows
+        const spokeStep = (Math.PI * 2) / g.spokes;
+        const padAng = 0.24;
+        const rIn = g.holeR + 5;
+        const rOut = rimInner;
+        for (let s = 0; s < g.spokes; s++) {
+          const aStart = s * spokeStep + padAng;
+          const aEnd = (s + 1) * spokeStep - padAng;
+          const x1 = rOut * Math.cos(aStart), y1 = rOut * Math.sin(aStart);
+          const x2 = rOut * Math.cos(aEnd),   y2 = rOut * Math.sin(aEnd);
+          const x3 = rIn * Math.cos(aEnd),    y3 = rIn * Math.sin(aEnd);
+          const x4 = rIn * Math.cos(aStart),  y4 = rIn * Math.sin(aStart);
+          pathD += ` M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rOut.toFixed(1)} ${rOut.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L ${x3.toFixed(1)} ${y3.toFixed(1)} A ${rIn.toFixed(1)} ${rIn.toFixed(1)} 0 0 0 ${x4.toFixed(1)} ${y4.toFixed(1)} Z`;
+        }
+        // Center axle hole
+        pathD += ` M ${g.holeR} 0 A ${g.holeR} ${g.holeR} 0 1 0 ${-g.holeR} 0 A ${g.holeR} ${g.holeR} 0 1 0 ${g.holeR} 0 Z`;
+
+        const gearPath = document.createElementNS(ns, 'path');
+        gearPath.setAttribute('d', pathD);
+        gearPath.setAttribute('fill', g.fill);
+        gearPath.setAttribute('fill-rule', 'evenodd');
+        gearPath.setAttribute('stroke', g.stroke);
+        gearPath.setAttribute('stroke-width', '1.8');
+        gearPath.setAttribute('opacity', '0.92');
+        spinGroup.appendChild(gearPath);
+
+        // Inner decorative brass ring
+        const innerRing = document.createElementNS(ns, 'circle');
+        innerRing.setAttribute('cx', '0');
+        innerRing.setAttribute('cy', '0');
+        innerRing.setAttribute('r', String((g.holeR + 3).toFixed(1)));
+        innerRing.setAttribute('fill', 'none');
+        innerRing.setAttribute('stroke', g.stroke);
+        innerRing.setAttribute('stroke-width', '1.4');
+        innerRing.setAttribute('opacity', '0.7');
+        spinGroup.appendChild(innerRing);
+
+        posGroup.appendChild(spinGroup);
+        container.appendChild(posGroup);
+      });
+
+      svg.appendChild(container);
     }
 
     /* ============================================================
@@ -2386,6 +2591,7 @@
     if (state.drawnNumbers.length === 0) {
       state.currentRotation = 0;
     }
+    buildClockworkGears();
     buildLightsRing();
     resizeCanvases();
     initSnow();
